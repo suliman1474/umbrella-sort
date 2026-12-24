@@ -40,7 +40,7 @@ class _ShopScreenState extends State<ShopScreen> {
             const Text('Remove ads', style: TextStyle(color: LanePalette.gold, fontSize: 18)),
             const SizedBox(height: 8),
             const Text(
-              'Removes rewarded ad offers. Hints, undos, and an extra rack still have to be earned in play, within the free amounts, and restart stays free.',
+              'Removes rewarded ad offers. Hints, undos, and an extra tube still have to be earned in play, within the free amounts, and restart stays free.',
               style: TextStyle(color: LanePalette.creamDim, height: 1.35),
             ),
             const SizedBox(height: 8),
@@ -69,7 +69,7 @@ class _ShopScreenState extends State<ShopScreen> {
             const SizedBox(height: 20),
             const Text('What ads are for', style: TextStyle(color: LanePalette.gold, fontSize: 18)),
             const SizedBox(height: 8),
-            const Text('Extra empty rack, after the free stands.', style: TextStyle(color: LanePalette.creamDim)),
+            const Text('Extra empty tube, after the free tubes.', style: TextStyle(color: LanePalette.creamDim)),
             const Text('Extra undo, after the free undos.', style: TextStyle(color: LanePalette.creamDim)),
             const Text('Extra hint, after the free hints.', style: TextStyle(color: LanePalette.creamDim)),
             const SizedBox(height: 16),

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'canopy_color.dart';
 import 'level_def.dart';
 import 'rack_state.dart';
@@ -24,11 +26,11 @@ class DropCheck {
   String get message {
     switch (refuse) {
       case DropRefuse.sleevedTop:
-        return 'Lift that paper first.';
+        return 'Lift that wrap first.';
       case DropRefuse.none:
         return '';
       default:
-        return 'Same color, or an empty rack.';
+        return 'Same color, or an empty tube.';
     }
   }
 }
@@ -127,11 +129,18 @@ class Board {
     openLocksIfReady();
   }
 
+  bool isRackComplete(int rackIndex) {
+    if (rackIndex < 0 || rackIndex >= racks.length) return false;
+    final rack = racks[rackIndex];
+    if (!rack.isComplete(capacity)) return false;
+    return rack.pieces.every((piece) => !isSleeved(piece));
+  }
+
   bool canLift(int rackIndex) {
     if (rackIndex < 0 || rackIndex >= racks.length) return false;
     final rack = racks[rackIndex];
     if (rack.locked || rack.isEmpty) return false;
-    if (rack.isComplete(capacity)) return false;
+    if (isRackComplete(rackIndex)) return false;
     return true;
   }
 
@@ -148,7 +157,7 @@ class Board {
       return const DropCheck.no(DropRefuse.differentColor);
     }
     if (dest.locked) return const DropCheck.no(DropRefuse.locked);
-    if (dest.isComplete(capacity)) return const DropCheck.no(DropRefuse.complete);
+    if (isRackComplete(to)) return const DropCheck.no(DropRefuse.complete);
     if (dest.isFull(capacity)) return const DropCheck.no(DropRefuse.full);
     if (dest.isEmpty) return const DropCheck.ok();
     final top = dest.top!;
@@ -200,6 +209,47 @@ class Board {
     openLocksIfReady();
   }
 
+  void revealTop(int rackIndex) {
+    final top = racks[rackIndex].top;
+    if (top != null && top.authoredSleeved) {
+      reveal(top);
+    }
+  }
+
+  /// Consecutive revealed layers of the top color. A hidden top counts as one.
+  int topRun(int rackIndex) {
+    final rack = racks[rackIndex];
+    if (rack.isEmpty) return 0;
+    final top = rack.top!;
+    if (isSleeved(top)) return 1;
+    var count = 0;
+    for (var i = rack.pieces.length - 1; i >= 0; i--) {
+      final piece = rack.pieces[i];
+      if (isSleeved(piece) || piece.color != top.color) break;
+      count++;
+    }
+    return count;
+  }
+
+  int pourAmount(int from, int to) {
+    if (!checkDrop(from, to).legal) return 0;
+    final space = capacity - racks[to].pieces.length;
+    return min(topRun(from), space);
+  }
+
+  /// Pour the top matching run, up to the free space in the destination.
+  int pour(int from, int to) {
+    revealTop(from);
+    final count = pourAmount(from, to);
+    if (count <= 0) {
+      throw StateError('Cannot pour from $from to $to');
+    }
+    for (var i = 0; i < count; i++) {
+      drop(to, lift(from));
+    }
+    return count;
+  }
+
   void returnHeld(int rackIndex, UmbrellaPiece piece) {
     racks[rackIndex].pieces.add(piece);
   }
@@ -211,7 +261,10 @@ class Board {
       if (!rack.isComplete(capacity)) return false;
       if (rack.pieces.any(isSleeved)) return false;
     }
-    final complete = racks.where((rack) => rack.isComplete(capacity)).length;
+    final complete = [
+      for (var i = 0; i < racks.length; i++)
+        if (isRackComplete(i)) i,
+    ].length;
     return complete == colors.length;
   }
 
@@ -222,7 +275,10 @@ class Board {
 
   bool hasCompleteColor(CanopyColor color) {
     return racks.any(
-      (rack) => rack.isComplete(capacity) && rack.pieces.first.color == color,
+      (rack) =>
+          rack.isComplete(capacity) &&
+          rack.pieces.every((piece) => !isSleeved(piece)) &&
+          rack.pieces.first.color == color,
     );
   }
 

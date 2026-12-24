@@ -78,9 +78,10 @@ class Attempt {
   final List<HistoryFrame> history = [];
   UmbrellaPiece? held;
   int? heldFrom;
+  int lastPourCount = 0;
   SortMove? hint;
   final Set<int> coachesShown;
-  String hintBar = 'Match the top color, or use an empty rack.';
+  String hintBar = 'Tap a tube, then tap the destination.';
   bool won = false;
   bool stuck = false;
 
@@ -123,66 +124,68 @@ class Attempt {
   /// Tap a rack. Returns a short event name for UI/audio.
   String tapRack(int index) {
     hint = null;
-    if (held != null) {
+    lastPourCount = 0;
+    if (heldFrom != null) {
       if (index == heldFrom) {
         _cancelHold();
-        hintBar = 'Match the top color, or use an empty rack.';
+        hintBar = 'Tap a tube, then tap the destination.';
         return 'cancel';
       }
-      final check = board.checkDrop(heldFrom!, index, held: held);
+      final check = board.checkDrop(heldFrom!, index);
       if (!check.legal) {
+        _cancelHold();
         hintBar = check.message;
         return 'illegal';
       }
       history.add(
         HistoryFrame(
-          boardJson: _snapshotWithHeldReturned(),
+          boardJson: board.toJson(),
           moveCount: moveCount,
           lastMove: moves.isEmpty ? null : moves.last,
         ),
       );
-      board.drop(index, held!);
+      lastPourCount = board.pour(heldFrom!, index);
       moves.add(SortMove(heldFrom!, index));
       moveCount++;
       held = null;
       heldFrom = null;
-      hintBar = 'Match the top color, or use an empty rack.';
+      hintBar = 'Tap a tube, then tap the destination.';
       _refreshEndState();
       if (won) return 'win';
       if (stuck) return 'stuck';
-      if (board.racks[index].isComplete(board.capacity)) return 'complete';
+      if (board.isRackComplete(index)) return 'complete';
       return 'drop';
     }
 
     final rack = board.racks[index];
     if (rack.locked) {
-      hintBar = 'Opens when the ${rack.lockColor?.label ?? ''} umbrellas are finished.';
+      hintBar = 'Opens when the ${rack.lockColor?.label ?? ''} liquid is finished.';
       return 'locked';
     }
-    if (rack.isComplete(board.capacity)) {
-      hintBar = 'This stand is finished.';
+    if (board.isRackComplete(index)) {
+      hintBar = 'This tube is finished.';
       return 'finished';
     }
     if (rack.isEmpty) {
-      hintBar = 'Match the top color, or use an empty rack.';
+      hintBar = 'Tap a tube, then tap the destination.';
       return 'empty';
     }
-    held = board.lift(index);
+    board.revealTop(index);
     heldFrom = index;
-    hintBar = 'Match the top color, or use an empty rack.';
+    hintBar = 'Tube ${index + 1} selected. Tap the destination.';
     return 'lift';
   }
 
   String tapPavement() {
     hint = null;
-    if (held == null) return 'none';
+    if (heldFrom == null) return 'none';
     _cancelHold();
     return 'cancel';
   }
 
   String undo() {
     hint = null;
-    if (held != null) {
+    if (heldFrom != null) {
       _cancelHold();
     }
     if (history.isEmpty) {
@@ -208,22 +211,22 @@ class Attempt {
     undosLeft--;
     won = false;
     stuck = false;
-    hintBar = 'Match the top color, or use an empty rack.';
+    hintBar = 'Tap a tube, then tap the destination.';
     _refreshEndState();
     return 'undo';
   }
 
   HintChoice? requestHint() {
     if (hintsLeft <= 0) return null;
-    if (held != null) _cancelHold();
+    if (heldFrom != null) _cancelHold();
     final choice = chooseHint(board: board, level: level, movesSoFar: moves);
     if (choice == null) {
-      hintBar = 'Try lifting a different umbrella, or restart the stand.';
+      hintBar = 'Try pouring from a different tube, or restart.';
       return null;
     }
     hintsLeft--;
     hint = choice.move;
-    hintBar = 'Lift that umbrella, then set it on the lit rack.';
+    hintBar = 'Pour from the lit tube into the other lit tube.';
     return choice;
   }
 
@@ -244,17 +247,16 @@ class Attempt {
     hint = null;
     won = false;
     stuck = false;
-    hintBar = 'Match the top color, or use an empty rack.';
+    hintBar = 'Tap a tube, then tap the destination.';
   }
 
   Map<String, Object?> toJson() {
-    if (held != null && heldFrom != null) {
-      _cancelHold();
-    }
+    // Saving must not put a lifted umbrella back; snapshot the board as if it were returned.
+    final boardJson = board.toJson();
     return {
       'mode': mode.name,
       'levelId': level.id,
-      'board': board.toJson(),
+      'board': boardJson,
       'moves': moves.map((move) => move.toJson()).toList(),
       'history': history
           .map(
@@ -317,24 +319,16 @@ class Attempt {
   }
 
   void _cancelHold() {
-    if (held != null && heldFrom != null) {
-      board.returnHeld(heldFrom!, held!);
-    }
     held = null;
     heldFrom = null;
-  }
-
-  Map<String, Object?> _snapshotWithHeldReturned() {
-    final copy = board.copy();
-    if (held != null && heldFrom != null) {
-      copy.returnHeld(heldFrom!, held!);
-    }
-    return copy.toJson();
   }
 
   void _refreshEndState() {
     won = board.isWon();
     stuck = !won && board.isStuck();
+    if (stuck) {
+      hintBar = 'Undo or restart.';
+    }
   }
 }
 

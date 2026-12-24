@@ -43,7 +43,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Text('Settings', style: TextStyle(color: LanePalette.cream, fontSize: 22)),
             ],
           ),
-          _toggle('Music', app.save.musicOn, (v) => app.setFlag((s) => s.musicOn = v)),
           _toggle('Effects', app.save.effectsOn, (v) => app.setFlag((s) => s.effectsOn = v)),
           _toggle('Haptics', app.save.hapticsOn, (v) => app.setFlag((s) => s.hapticsOn = v)),
           _toggle('Color marks', app.save.colorMarks, (v) => app.setFlag((s) => s.colorMarks = v)),
@@ -70,7 +69,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           LaneButton(label: 'Shop', onTap: () => app.openShop(from: AppScreen.settings)),
           const SizedBox(height: 16),
           LaneButton(
-            label: app.resetArmed ? 'Clear levels and the lane' : 'Reset progress',
+            label: app.resetArmed ? 'Clear saved levels' : 'Reset progress',
             onTap: () async {
               if (!app.resetArmed) {
                 setState(() => app.resetArmed = true);
@@ -84,7 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
-                'Clear levels, the daily, and the lane? Sound settings and any remove-ads purchase stay.',
+                'Clear saved levels? Sound settings and any remove-ads purchase stay.',
                 style: TextStyle(color: LanePalette.creamDim),
               ),
             ),
@@ -103,10 +102,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Umbrella Sort', style: TextStyle(color: LanePalette.cream, fontSize: 20)),
+                const Text('Color Sort', style: TextStyle(color: LanePalette.cream, fontSize: 20)),
                 const SizedBox(height: 8),
                 const Text(
-                  'A rainy street of iron racks and cloth canopies.',
+                  'Pour matching colors until every tube holds one shade.',
                   style: TextStyle(color: LanePalette.creamDim),
                 ),
                 const SizedBox(height: 12),

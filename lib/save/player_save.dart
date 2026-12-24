@@ -17,7 +17,7 @@ class LevelRecord {
 class PlayerSave {
   PlayerSave({
     this.version = 1,
-    this.musicOn = true,
+    this.musicOn = false,
     this.effectsOn = true,
     this.hapticsOn = true,
     this.colorMarks = false,
@@ -86,7 +86,7 @@ class PlayerSave {
     });
     return PlayerSave(
       version: 1,
-      musicOn: json['musicOn'] as bool? ?? true,
+      musicOn: false,
       effectsOn: json['effectsOn'] as bool? ?? true,
       hapticsOn: json['hapticsOn'] as bool? ?? true,
       colorMarks: json['colorMarks'] as bool? ?? false,

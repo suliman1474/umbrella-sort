@@ -58,7 +58,7 @@ class _UmbrellaSortAppState extends State<UmbrellaSortApp> with WidgetsBindingOb
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Umbrella Sort',
+      title: 'Color Sort',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,

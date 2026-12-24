@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../game/canopy_color.dart';
 
 class LanePalette {
-  static const night = Color(0xFF0B1220);
+  static const night = Color(0xFF0C1216);
   static const dusk = Color(0xFF1A2740);
   static const wetStone = Color(0xFF1C2430);
   static const cobble = Color(0xFF2A3344);
@@ -22,21 +22,21 @@ class LanePalette {
   static Color canopy(CanopyColor color) {
     switch (color) {
       case CanopyColor.cherry:
-        return const Color(0xFFB4232C);
+        return const Color(0xFFFF4D5A);
       case CanopyColor.marigold:
-        return const Color(0xFFE0A12A);
+        return const Color(0xFFFFB020);
       case CanopyColor.leaf:
-        return const Color(0xFF3F8F4A);
+        return const Color(0xFF3DDC6A);
       case CanopyColor.teal:
-        return const Color(0xFF2A9A96);
+        return const Color(0xFF2ED4C8);
       case CanopyColor.cobalt:
-        return const Color(0xFF2B5CB8);
+        return const Color(0xFF3D7CFF);
       case CanopyColor.violet:
-        return const Color(0xFF6B4AA8);
+        return const Color(0xFFA56BFF);
       case CanopyColor.cream:
-        return const Color(0xFFE8D7B0);
+        return const Color(0xFFFFE08A);
       case CanopyColor.ink:
-        return const Color(0xFF2A2C32);
+        return const Color(0xFF5A6270);
     }
   }
 

@@ -5,6 +5,48 @@ import 'package:material_ui/material_ui.dart';
 import '../game/canopy_color.dart';
 import '../theme/lane_palette.dart';
 
+class RackLayout {
+  const RackLayout(this.size, this.capacity, {this.bottomPad = 20});
+
+  final Size size;
+  final int capacity;
+  final double bottomPad;
+
+  double get tubeW => (size.width * 0.62).clamp(28.0, 56.0);
+  double get tubeLeft => (size.width - tubeW) / 2;
+  double get lipH => max(11.0, tubeW * 0.30);
+  double get tubeTop => lipH * 0.62 + 6;
+  double get tubeBottom => size.height - bottomPad;
+  double get tubeH => max(48.0, tubeBottom - tubeTop);
+  double get radius => tubeW / 2;
+  double get wall => 2.2;
+  double get liquidInset => 3.4;
+  double get liquidBottom => tubeBottom - wall;
+  double get liquidTopLimit => tubeTop + 5;
+  double get layerH => (liquidBottom - liquidTopLimit) / max(1, capacity);
+
+  RRect get body => RRect.fromRectAndCorners(
+        Rect.fromLTWH(tubeLeft, tubeTop, tubeW, tubeH),
+        bottomLeft: Radius.circular(radius),
+        bottomRight: Radius.circular(radius),
+        topLeft: const Radius.circular(5),
+        topRight: const Radius.circular(5),
+      );
+
+  Rect layerRect(int indexFromBottom, {double fill = 1}) {
+    final h = layerH * fill;
+    final bottom = liquidBottom - indexFromBottom * layerH;
+    return Rect.fromLTWH(
+      tubeLeft + liquidInset,
+      bottom - h,
+      tubeW - liquidInset * 2,
+      h,
+    );
+  }
+
+  Offset mouth() => Offset(size.width / 2, tubeTop);
+}
+
 class RackPainter extends CustomPainter {
   RackPainter({
     required this.capacity,
@@ -12,12 +54,18 @@ class RackPainter extends CustomPainter {
     required this.sleeved,
     required this.complete,
     required this.locked,
-    required this.emptyGlow,
+    required this.selected,
     required this.hintGlow,
     required this.shake,
-    required this.openT,
     required this.colorMarks,
-    required this.heldHiddenTop,
+    this.drainCount = 0,
+    this.drainT = 0,
+    this.fillCount = 0,
+    this.fillT = 1,
+    this.fillColor,
+    this.bottomPad = 20,
+    this.tilt = 0,
+    this.surfaceWobble = 0,
   });
 
   final int capacity;
@@ -25,419 +73,297 @@ class RackPainter extends CustomPainter {
   final List<bool> sleeved;
   final bool complete;
   final bool locked;
-  final bool emptyGlow;
+  final bool selected;
   final bool hintGlow;
   final double shake;
-  final double openT;
   final bool colorMarks;
-  final bool heldHiddenTop;
+  final int drainCount;
+  final double drainT;
+  final int fillCount;
+  final double fillT;
+  final CanopyColor? fillColor;
+  final double bottomPad;
+  final double tilt;
+  final double surfaceWobble;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.translate(shake, 0);
 
+    final layout = RackLayout(size, capacity, bottomPad: bottomPad);
+    final body = layout.body;
+    final rim = selected
+        ? const Color(0xFF5EE7FF)
+        : hintGlow
+            ? const Color(0xFFFFC56B)
+            : complete
+                ? const Color(0xFFE8F4FF)
+                : const Color(0xFFE8EEF4);
+
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(size.width / 2, size.height * 0.95),
-        width: size.width * 0.82,
-        height: 11,
+        center: Offset(size.width / 2, size.height - 12),
+        width: layout.tubeW * 0.78,
+        height: 8,
       ),
-      Paint()..color = const Color(0x99000000),
+      Paint()..color = const Color(0x55000000),
     );
 
-    _backIron(canvas, size);
-
-    final count = colors.length;
-    final floor = size.height * 0.84;
-    final step = size.height * 0.125;
-    final umbrellaH = size.height * 0.40;
-    final umbrellaW = size.width * 0.70;
-
-    for (var i = 0; i < count; i++) {
-      if (heldHiddenTop && i == count - 1) continue;
-      final color = colors[i];
-      if (color == null) continue;
-      final isTop = i == count - 1;
-      if (complete && isTop && openT > 0.15) continue;
-      drawClosedUmbrella(
-        canvas,
-        Offset(size.width / 2, floor - i * step),
-        Size(umbrellaW, umbrellaH),
-        color,
-        sleeved: sleeved[i],
-        dark: !isTop,
-        colorMarks: colorMarks,
+    if (selected || hintGlow) {
+      canvas.drawRRect(
+        body.inflate(3.5),
+        Paint()
+          ..color = rim.withValues(alpha: 0.28)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
       );
     }
 
-    _frontIron(canvas, size);
+    canvas.drawRRect(body, Paint()..color = const Color(0xFF12181E));
 
-    if (complete && count > 0 && openT > 0) {
-      drawOpenCanopy(
-        canvas,
-        Offset(size.width / 2, size.height * 0.18),
-        size.width * (0.62 + 0.48 * openT),
-        colors.last!,
-        openT,
-      );
+    canvas.save();
+    canvas.clipRRect(body);
+    if (tilt.abs() > 0.01) {
+      final center = Offset(size.width / 2, layout.tubeTop + layout.tubeH / 2);
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(-tilt);
+      canvas.translate(-center.dx, -center.dy);
     }
+    _paintLiquid(canvas, layout);
+    canvas.restore();
+
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = selected ? 2.8 : 2.15
+        ..color = rim,
+    );
+
+    final lip = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(size.width / 2, layout.tubeTop),
+        width: layout.tubeW + 10,
+        height: layout.lipH,
+      ),
+      Radius.circular(layout.lipH / 2),
+    );
+    canvas.drawRRect(lip, Paint()..color = const Color(0xFF171E26));
+    canvas.drawRRect(
+      lip,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = selected ? 2.6 : 2.1
+        ..color = rim,
+    );
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          layout.tubeLeft + layout.tubeW * 0.18,
+          layout.tubeTop + 12,
+          max(3.0, layout.tubeW * 0.09),
+          layout.tubeH * 0.58,
+        ),
+        const Radius.circular(4),
+      ),
+      Paint()..color = const Color(0x66FFFFFF),
+    );
 
     if (locked) {
-      final chain = Paint()
-        ..color = const Color(0xFFC9B27A)
-        ..strokeWidth = 3
-        ..style = PaintingStyle.stroke;
-      canvas.drawLine(
-        Offset(size.width * 0.18, size.height * 0.22),
-        Offset(size.width * 0.82, size.height * 0.30),
-        chain,
+      canvas.drawRRect(body, Paint()..color = const Color(0xAA10161C));
+      final c = Offset(size.width / 2, layout.tubeTop + layout.tubeH * 0.48);
+      canvas.drawCircle(c, 8, Paint()..color = LanePalette.gold);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: c.translate(0, 9), width: 14, height: 10),
+          const Radius.circular(2),
+        ),
+        Paint()..color = LanePalette.gold,
       );
-      canvas.drawCircle(Offset(size.width / 2, size.height * 0.27), 7, Paint()..color = LanePalette.gold);
     }
 
     canvas.restore();
   }
 
-  Color get _iron => hintGlow ? const Color(0xFFC4A46A) : const Color(0xFF6A7380);
-  Color get _ironDark => hintGlow ? const Color(0xFF8A7344) : const Color(0xFF2C333C);
+  void _paintLiquid(Canvas canvas, RackLayout layout) {
+    final layers = <_Layer>[];
+    for (var i = 0; i < colors.length; i++) {
+      final color = colors[i];
+      if (color == null) continue;
+      layers.add(_Layer(color, sleeved[i], 1));
+    }
+    for (var i = 0; i < fillCount; i++) {
+      layers.add(_Layer(fillColor ?? CanopyColor.teal, false, i == fillCount - 1 ? fillT : 1));
+    }
+    if (drainCount > 0 && layers.isNotEmpty) {
+      var left = drainCount * drainT.clamp(0.0, 1.0);
+      for (var i = layers.length - 1; i >= 0 && left > 0; i--) {
+        final take = min(layers[i].fill, left);
+        layers[i] = _Layer(layers[i].color, layers[i].sleeved, layers[i].fill - take);
+        left -= take;
+      }
+    }
 
-  void _backIron(Canvas canvas, Size size) {
-    final post = Paint()
-      ..color = _ironDark
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(
-      Offset(size.width * 0.20, size.height * 0.22),
-      Offset(size.width * 0.26, size.height * 0.88),
-      post,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.80, size.height * 0.22),
-      Offset(size.width * 0.74, size.height * 0.88),
-      post,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width / 2, size.height * 0.78),
-        width: size.width * 0.50,
-        height: 18,
-      ),
-      0.2,
-      pi - 0.4,
-      false,
-      post..strokeWidth = 2.4,
-    );
+    final bands = <_Band>[];
+    for (final layer in layers) {
+      if (layer.fill <= 0.01) continue;
+      if (bands.isNotEmpty &&
+          bands.last.color == layer.color &&
+          bands.last.sleeved == layer.sleeved &&
+          bands.last.fill >= 0.999 &&
+          layer.fill >= 0.999) {
+        bands.last.units += layer.fill;
+      } else {
+        bands.add(_Band(layer.color, layer.sleeved, layer.fill));
+      }
+    }
 
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * 0.14, size.height * 0.88, size.width * 0.72, 11),
-        const Radius.circular(3),
-      ),
-      Paint()..color = const Color(0xFF3A2A1C),
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(size.width / 2, size.height * 0.88),
-        width: size.width * 0.70,
-        height: 13,
-      ),
-      Paint()..color = _iron,
-    );
-
-    final rim = Rect.fromCenter(
-      center: Offset(size.width / 2, size.height * 0.20),
-      width: size.width * 0.62,
-      height: 16,
-    );
-    canvas.drawOval(rim, Paint()..color = _iron);
-    canvas.drawOval(
-      rim.deflate(3.2),
-      Paint()..color = emptyGlow ? const Color(0xBBF4E8D4) : const Color(0xFF10141A),
-    );
+    var cursor = 0.0;
+    for (var i = 0; i < bands.length; i++) {
+      final band = bands[i];
+      final top = i == bands.length - 1;
+      final bottom = layout.liquidBottom - cursor * layout.layerH;
+      final height = band.units * layout.layerH;
+      final rect = Rect.fromLTWH(
+        layout.tubeLeft + layout.liquidInset,
+        bottom - height,
+        layout.tubeW - layout.liquidInset * 2,
+        height,
+      );
+      _drawBand(canvas, rect, band, isTop: top);
+      cursor += band.units;
+    }
   }
 
-  void _frontIron(Canvas canvas, Size size) {
-    final iron = Paint()
-      ..color = _iron
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+  void _drawBand(Canvas canvas, Rect rect, _Band band, {required bool isTop}) {
+    if (rect.height <= 0.4) return;
+    final base = band.sleeved ? const Color(0xFF8B909A) : LanePalette.canopy(band.color);
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          Color.lerp(base, Colors.white, 0.22)!,
+          base,
+          Color.lerp(base, Colors.black, 0.16)!,
+        ],
+        stops: const [0.0, 0.42, 1.0],
+      ).createShader(rect);
 
-    canvas.drawLine(
-      Offset(size.width * 0.24, size.height * 0.24),
-      Offset(size.width * 0.30, size.height * 0.86),
-      iron,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.76, size.height * 0.24),
-      Offset(size.width * 0.70, size.height * 0.86),
-      iron,
-    );
+    if (isTop) {
+      final path = Path()
+        ..moveTo(rect.left, rect.bottom)
+        ..lineTo(rect.left, rect.top + min(6.0, rect.height * 0.35))
+        ..quadraticBezierTo(
+          rect.center.dx,
+          rect.top - min(5.0, rect.height * 0.28),
+          rect.right,
+          rect.top + min(6.0, rect.height * 0.35),
+        )
+        ..lineTo(rect.right, rect.bottom)
+        ..close();
+      canvas.drawPath(path, paint);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(rect.center.dx, rect.top + 3.5 + surfaceWobble),
+          width: rect.width,
+          height: min(9.0, rect.height),
+        ),
+        Paint()..color = Color.lerp(base, Colors.white, 0.34)!.withValues(alpha: 0.55),
+      );
+    } else {
+      canvas.drawRect(rect, paint);
+    }
 
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(size.width * 0.16, size.height * 0.26), radius: 9),
-      -0.2,
-      3.6,
-      false,
-      iron..strokeWidth = 2.2,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(size.width * 0.84, size.height * 0.26), radius: 9),
-      2.6,
-      3.6,
-      false,
-      iron,
-    );
-
-    final band = Paint()
-      ..color = _iron
-      ..strokeWidth = 2.4
-      ..style = PaintingStyle.stroke;
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width / 2, size.height * 0.62),
-        width: size.width * 0.52,
-        height: 16,
-      ),
-      0.15,
-      pi - 0.3,
-      false,
-      band,
-    );
+    if (band.sleeved) {
+      final q = TextPainter(
+        text: TextSpan(
+          text: '?',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.88),
+            fontSize: min(22, rect.height * 0.55),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      q.paint(canvas, Offset(rect.center.dx - q.width / 2, rect.center.dy - q.height / 2));
+    } else if (colorMarks && rect.height > 12) {
+      canvas.drawCircle(rect.center, 2.2, Paint()..color = Colors.white.withValues(alpha: 0.7));
+    }
   }
 
   @override
   bool shouldRepaint(covariant RackPainter oldDelegate) => true;
 }
 
-void drawClosedUmbrella(
-  Canvas canvas,
-  Offset tip,
-  Size size,
-  CanopyColor color, {
-  required bool sleeved,
-  required bool dark,
-  required bool colorMarks,
-}) {
-  final canopy = sleeved ? const Color(0xFFE6D3B0) : LanePalette.canopy(color);
-  final shade = dark ? 0.72 : 1.0;
-  final fill = Color.lerp(const Color(0xFF1A120C), canopy, shade)!;
-  final clothTop = tip.dy - size.height * 0.72;
-  final belly = tip.dy - size.height * 0.40;
-  final half = size.width * 0.50;
-
-  canvas.drawOval(
-    Rect.fromCenter(center: Offset(tip.dx + 1.5, tip.dy + 1.5), width: 9, height: 4),
-    Paint()..color = const Color(0x77000000),
-  );
-
-  final cloth = Path()
-    ..moveTo(tip.dx, tip.dy)
-    ..cubicTo(tip.dx - half * 0.22, tip.dy - size.height * 0.10, tip.dx - half * 0.92, belly + 4, tip.dx - half * 0.88, clothTop + 14)
-    ..quadraticBezierTo(tip.dx - half * 0.40, clothTop - 1, tip.dx, clothTop + 2)
-    ..quadraticBezierTo(tip.dx + half * 0.40, clothTop - 1, tip.dx + half * 0.88, clothTop + 14)
-    ..cubicTo(tip.dx + half * 0.92, belly + 4, tip.dx + half * 0.22, tip.dy - size.height * 0.10, tip.dx, tip.dy)
-    ..close();
-  canvas.drawPath(cloth, Paint()..color = fill);
-
-  final shine = Path()
-    ..moveTo(tip.dx - half * 0.18, tip.dy - 8)
-    ..cubicTo(tip.dx - half * 0.55, belly, tip.dx - half * 0.42, clothTop + 16, tip.dx - half * 0.12, clothTop + 8)
-    ..cubicTo(tip.dx - half * 0.08, belly, tip.dx - half * 0.10, tip.dy - 10, tip.dx - half * 0.18, tip.dy - 8)
-    ..close();
-  canvas.drawPath(shine, Paint()..color = Colors.white.withValues(alpha: sleeved ? 0.20 : 0.18));
-
-  final seam = Paint()
-    ..color = Colors.black.withValues(alpha: 0.25)
-    ..strokeWidth = 1.05;
-  canvas.drawLine(Offset(tip.dx, clothTop + 4), Offset(tip.dx, tip.dy - 3), seam);
-  canvas.drawLine(Offset(tip.dx - half * 0.42, belly), Offset(tip.dx, tip.dy - 2), seam);
-  canvas.drawLine(Offset(tip.dx + half * 0.42, belly), Offset(tip.dx, tip.dy - 2), seam);
-
-  canvas.drawCircle(tip, 2.3, Paint()..color = const Color(0xFFC5BDB0));
-
-  if (sleeved) {
-    final wrap = RRect.fromRectAndRadius(
-      Rect.fromLTRB(tip.dx - half * 0.78, clothTop + 2, tip.dx + half * 0.78, belly + 10),
-      const Radius.circular(4),
-    );
-    canvas.drawRRect(wrap, Paint()..color = const Color(0xFFE8D7B4));
-    canvas.drawRRect(
-      wrap,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = const Color(0xFFCDB892)
-        ..strokeWidth = 1.1,
-    );
-    canvas.drawLine(
-      Offset(tip.dx - 11, clothTop + 16),
-      Offset(tip.dx + 11, clothTop + 16),
-      Paint()
-        ..color = const Color(0xFF8A6A3A)
-        ..strokeWidth = 1.7,
-    );
-    canvas.drawCircle(Offset(tip.dx, clothTop + 16), 2.2, Paint()..color = const Color(0xFF8A6A3A));
-  } else {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(tip.dx, clothTop + 10), width: size.width * 0.46, height: 9),
-        const Radius.circular(2),
-      ),
-      Paint()..color = LanePalette.wrap(color),
-    );
-    canvas.drawLine(
-      Offset(tip.dx - size.width * 0.18, clothTop + 10),
-      Offset(tip.dx + size.width * 0.18, clothTop + 10),
-      Paint()
-        ..color = const Color(0x66F4E8D4)
-        ..strokeWidth = 1,
-    );
-    if (colorMarks) {
-      _stitch(canvas, Offset(tip.dx, clothTop + 8), color);
-    }
-  }
-
-  final handle = Paint()
-    ..color = const Color(0xFF7A542E)
-    ..strokeWidth = 3.6
-    ..strokeCap = StrokeCap.round
-    ..style = PaintingStyle.stroke;
-  final handleTop = tip.dy - size.height;
-  canvas.drawLine(Offset(tip.dx, clothTop + 2), Offset(tip.dx, handleTop + 10), handle);
-  canvas.drawArc(
-    Rect.fromCircle(center: Offset(tip.dx + 7, handleTop + 10), radius: 7),
-    pi * 0.95,
-    pi * 1.15,
-    false,
-    handle,
-  );
-  canvas.drawCircle(Offset(tip.dx, clothTop + 2), 2.4, Paint()..color = const Color(0xFF5A3A1C));
+class _Layer {
+  const _Layer(this.color, this.sleeved, this.fill);
+  final CanopyColor color;
+  final bool sleeved;
+  final double fill;
 }
 
-void _stitch(Canvas canvas, Offset center, CanopyColor color) {
-  final paint = Paint()
-    ..color = LanePalette.cream
-    ..strokeWidth = 1.2
-    ..style = PaintingStyle.stroke;
-  switch (color) {
-    case CanopyColor.cherry:
-      canvas.drawLine(Offset(center.dx - 6, center.dy), Offset(center.dx + 6, center.dy), paint..strokeWidth = 2.4);
-    case CanopyColor.marigold:
-      canvas.drawLine(Offset(center.dx - 6, center.dy - 2), Offset(center.dx + 6, center.dy - 2), paint);
-      canvas.drawLine(Offset(center.dx - 6, center.dy + 2), Offset(center.dx + 6, center.dy + 2), paint);
-    case CanopyColor.leaf:
-      canvas.drawCircle(Offset(center.dx - 4, center.dy), 1.4, paint);
-      canvas.drawCircle(center, 1.4, paint);
-      canvas.drawCircle(Offset(center.dx + 4, center.dy), 1.4, paint);
-    case CanopyColor.teal:
-      final chevron = Path()
-        ..moveTo(center.dx - 5, center.dy + 2)
-        ..lineTo(center.dx, center.dy - 2)
-        ..lineTo(center.dx + 5, center.dy + 2);
-      canvas.drawPath(chevron, paint);
-    case CanopyColor.cobalt:
-      canvas.drawLine(Offset(center.dx - 5, center.dy - 2), Offset(center.dx - 5, center.dy + 2), paint);
-      canvas.drawLine(Offset(center.dx, center.dy - 2), Offset(center.dx, center.dy + 2), paint);
-      canvas.drawLine(Offset(center.dx + 5, center.dy - 2), Offset(center.dx + 5, center.dy + 2), paint);
-    case CanopyColor.violet:
-      canvas.drawCircle(Offset(center.dx - 4, center.dy), 1.1, Paint()..color = LanePalette.cream);
-      canvas.drawCircle(center, 1.1, Paint()..color = LanePalette.cream);
-      canvas.drawCircle(Offset(center.dx + 4, center.dy), 1.1, Paint()..color = LanePalette.cream);
-    case CanopyColor.cream:
-      break;
-    case CanopyColor.ink:
-      canvas.drawLine(Offset(center.dx - 6, center.dy), Offset(center.dx + 6, center.dy), paint);
-  }
+class _Band {
+  _Band(this.color, this.sleeved, this.fill);
+  final CanopyColor color;
+  final bool sleeved;
+  double fill;
+  double get units => fill;
+  set units(double value) => fill = value;
 }
 
-void drawOpenCanopy(Canvas canvas, Offset hub, double radius, CanopyColor color, double t) {
-  final canopy = LanePalette.canopy(color);
-  final path = Path();
-  const ribs = 8;
-  for (var i = 0; i <= ribs; i++) {
-    final a = pi + pi * i / ribs;
-    final x = hub.dx + cos(a) * radius;
-    final y = hub.dy + sin(a) * radius * 0.48 * t;
-    if (i == 0) {
-      path.moveTo(x, y);
-    } else {
-      final midA = pi + pi * (i - 0.5) / ribs;
-      path.quadraticBezierTo(
-        hub.dx + cos(midA) * radius * 1.06,
-        hub.dy + sin(midA) * radius * 0.58 * t,
-        x,
-        y,
-      );
-    }
-  }
-  path.lineTo(hub.dx, hub.dy);
-  path.close();
-  canvas.drawPath(path, Paint()..color = canopy);
-  canvas.drawPath(
-    path,
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3
-      ..color = Colors.white.withValues(alpha: 0.30),
-  );
-  final rib = Paint()
-    ..color = const Color(0xFFE8DCC4)
-    ..strokeWidth = 1.15;
-  for (var i = 0; i <= ribs; i++) {
-    final a = pi + pi * i / ribs;
-    canvas.drawLine(
-      hub,
-      Offset(hub.dx + cos(a) * radius, hub.dy + sin(a) * radius * 0.48 * t),
-      rib,
-    );
-  }
-  canvas.drawCircle(hub, 3.2, Paint()..color = const Color(0xFFD8CBB4));
-  final shaft = Paint()
-    ..color = const Color(0xFF7A542E)
-    ..strokeWidth = 2.8
-    ..strokeCap = StrokeCap.round
-    ..style = PaintingStyle.stroke;
-  canvas.drawLine(hub, Offset(hub.dx, hub.dy + radius * 0.72), shaft);
-  canvas.drawArc(
-    Rect.fromCircle(center: Offset(hub.dx + 6, hub.dy + radius * 0.72), radius: 6),
-    pi,
-    pi,
-    false,
-    shaft,
-  );
-}
-
-class HeldUmbrellaPainter extends CustomPainter {
-  HeldUmbrellaPainter({
+class PourStreamPainter extends CustomPainter {
+  PourStreamPainter({
+    required this.from,
+    required this.to,
     required this.color,
-    required this.lift,
-    required this.colorMarks,
+    required this.t,
   });
 
-  final CanopyColor color;
-  final double lift;
-  final bool colorMarks;
+  final Offset from;
+  final Offset to;
+  final Color color;
+  final double t;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.translate(size.width / 2, 4 + (1 - lift) * 12);
-    canvas.rotate(-0.28 * lift);
-    drawClosedUmbrella(
-      canvas,
-      Offset(0, size.height - 6),
-      Size(42, size.height - 10),
-      color,
-      sleeved: false,
-      dark: false,
-      colorMarks: colorMarks,
+    if (t <= 0.02 || t >= 0.98) return;
+    final fade = t < 0.10 ? t / 0.10 : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
+    final fall = 18 + (to - from).distance * 0.06;
+    final mid = Offset(
+      from.dx + (to.dx - from.dx) * 0.42,
+      max(from.dy, to.dy) + fall,
     );
-    canvas.restore();
+    final path = Path()
+      ..moveTo(from.dx, from.dy)
+      ..quadraticBezierTo(mid.dx, mid.dy, to.dx, to.dy + 4);
+    final width = 5.5 + 3.5 * sin(t * pi);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..color = color.withValues(alpha: 0.94 * fade),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width * 0.38
+        ..strokeCap = StrokeCap.round
+        ..color = Color.lerp(color, Colors.white, 0.38)!.withValues(alpha: 0.5 * fade),
+    );
+    canvas.drawCircle(
+      Offset(to.dx, to.dy + 5),
+      3.2 + 1.4 * sin(t * pi * 2),
+      Paint()..color = color.withValues(alpha: 0.7 * fade),
+    );
   }
 
   @override
-  bool shouldRepaint(covariant HeldUmbrellaPainter oldDelegate) =>
-      oldDelegate.lift != lift || oldDelegate.color != color;
+  bool shouldRepaint(covariant PourStreamPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.from != from || oldDelegate.to != to;
 }

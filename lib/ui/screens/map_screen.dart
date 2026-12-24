@@ -33,7 +33,7 @@ class MapScreen extends StatelessWidget {
                   const Expanded(
                     child: Column(
                       children: [
-                        Text('Parasol Lane', style: TextStyle(color: LanePalette.cream, fontSize: 22)),
+                        Text('Levels', style: TextStyle(color: LanePalette.cream, fontSize: 22)),
                         Text(chapter1Name, style: TextStyle(color: LanePalette.creamDim, fontSize: 13)),
                       ],
                     ),
@@ -44,12 +44,12 @@ class MapScreen extends StatelessWidget {
             ),
             Expanded(
               child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 4,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 8,
-                  childAspectRatio: 0.62,
+                  childAspectRatio: 0.70,
                 ),
                 itemCount: chapter1Levels.length,
                 itemBuilder: (context, index) {
@@ -67,59 +67,83 @@ class MapScreen extends StatelessWidget {
                       }
                       app.openLevel(level.id, replay: won);
                     },
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: Opacity(
-                            opacity: unlocked ? 1 : 0.35,
-                            child: CustomPaint(
-                              painter: RackPainter(
-                                capacity: 3,
-                                colors: won
-                                    ? [level.racks.expand((r) => r).first.color]
-                                    : unlocked
-                                        ? [CanopyColor.ink]
-                                        : [CanopyColor.ink],
-                                sleeved: const [false],
-                                complete: won,
-                                locked: !unlocked,
-                                emptyGlow: false,
-                                hintGlow: level.id == current,
-                                shake: 0,
-                                openT: won ? 1 : 0,
-                                colorMarks: false,
-                                heldHiddenTop: false,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF151C22),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: level.id == current
+                              ? const Color(0xFFE39A3C)
+                              : const Color(0x22E8EEF4),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Opacity(
+                              opacity: unlocked ? 1 : 0.35,
+                              child: Center(
+                                child: SizedBox(
+                                  width: 52,
+                                  height: 118,
+                                  child: CustomPaint(
+                                    painter: RackPainter(
+                                      capacity: 4,
+                                      colors: won
+                                          ? List<CanopyColor>.filled(
+                                              4,
+                                              level.racks.expand((r) => r).first.color,
+                                            )
+                                          : unlocked
+                                              ? [CanopyColor.ink]
+                                              : [CanopyColor.ink],
+                                      sleeved: won ? const [false, false, false, false] : const [false],
+                                      complete: won,
+                                      locked: !unlocked,
+                                      selected: false,
+                                      hintGlow: level.id == current,
+                                      shake: 0,
+                                      colorMarks: false,
+                                      bottomPad: 8,
+                                    ),
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Text(
-                          '${level.id}',
-                          style: TextStyle(
-                            color: unlocked ? LanePalette.cream : LanePalette.creamDim,
-                            fontWeight: level.id == current ? FontWeight.bold : FontWeight.normal,
+                          Text(
+                            '${level.id}',
+                            style: TextStyle(
+                              color: unlocked ? LanePalette.cream : LanePalette.creamDim,
+                              fontWeight: level.id == current ? FontWeight.bold : FontWeight.normal,
+                            ),
                           ),
-                        ),
-                        if (won && best != null)
-                          Text('$best', style: const TextStyle(color: LanePalette.gold, fontSize: 11)),
-                      ],
+                          if (won && best != null)
+                            Text('$best', style: const TextStyle(color: Color(0xFFE39A3C), fontSize: 11)),
+                          const SizedBox(height: 6),
+                        ],
+                      ),
                     ),
                   );
                 },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: Column(
-                children: [
-                  Text('Level $current', style: const TextStyle(color: LanePalette.creamDim)),
-                  const SizedBox(height: 8),
-                  LaneButton(
-                    label: 'Play',
-                    primary: true,
-                    onTap: () => app.openLevel(current, replay: app.save.isWon(current)),
-                  ),
-                ],
+            ColoredBox(
+              color: const Color(0xFF0C1216),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: Column(
+                  children: [
+                    Text('Level $current', style: const TextStyle(color: LanePalette.creamDim)),
+                    const SizedBox(height: 8),
+                    LaneButton(
+                      label: 'Play',
+                      primary: true,
+                      onTap: () => app.openLevel(current, replay: app.save.isWon(current)),
+                    ),
+                  ],
+                ),
               ),
             ),
             if (app.pendingLevelId != null)
@@ -128,7 +152,7 @@ class MapScreen extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text(
-                      'Leave the stand you were sorting?',
+                      'Leave this level?',
                       style: TextStyle(color: LanePalette.cream, fontSize: 18),
                     ),
                     const SizedBox(height: 12),

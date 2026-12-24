@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ads/ads_backend.dart';
@@ -27,7 +29,11 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
   RewardKind? rewardAsk;
   late final AnimationController open;
   late final AnimationController shake;
+  late final AnimationController stuckShake;
+  late final AnimationController stuckNotice;
   int? shakeRack;
+  bool shakeAll = false;
+  bool stuckAnnounced = false;
   bool inputLocked = false;
 
   AppController get app => widget.app;
@@ -37,7 +43,40 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
     super.initState();
     open = AnimationController(vsync: this, duration: const Duration(milliseconds: 280))..value = 1;
     shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 160));
+    stuckShake = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+    stuckNotice = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
     widget.onBindBack?.call(_handleBack);
+    _syncStuckFeedback();
+  }
+
+  @override
+  void didUpdateWidget(covariant GameplayScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncStuckFeedback();
+  }
+
+  void _syncStuckFeedback() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final stuck = app.attempt?.stuck ?? false;
+      if (stuck && !stuckAnnounced) {
+        setState(() {
+          stuckAnnounced = true;
+          shakeAll = true;
+          shakeRack = null;
+        });
+        stuckNotice.forward(from: 0);
+        if (!app.save.reduceMotion) {
+          stuckShake.forward(from: 0);
+        }
+      } else if (!stuck && stuckAnnounced) {
+        setState(() {
+          stuckAnnounced = false;
+          shakeAll = false;
+        });
+        stuckNotice.reverse();
+      }
+    });
   }
 
   void _handleBack() {
@@ -61,10 +100,6 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
       app.leaveToMap();
       return;
     }
-    if (app.attempt?.stuck ?? false) {
-      app.discardStuckAndLeave(toMap: true);
-      return;
-    }
     setState(() => paused = true);
   }
 
@@ -72,30 +107,36 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
   void dispose() {
     open.dispose();
     shake.dispose();
+    stuckShake.dispose();
+    stuckNotice.dispose();
     super.dispose();
   }
 
-  Future<void> _tapRack(int index) async {
+  void _tapRack(int index) {
     final attempt = app.attempt;
     if (attempt == null || paused || inputLocked || attempt.won) return;
     if (attempt.stuck && rewardAsk == null) return;
-    await app.tapRack(index);
+    app.tapRackNow(index);
     if (!mounted) return;
     final eventWait = app.attempt;
     if (eventWait == null) return;
+    var dirty = false;
     if (eventWait.hintBar.startsWith('Same') ||
-        eventWait.hintBar == 'Lift that paper first.') {
+        eventWait.hintBar == 'Lift that wrap first.') {
       shakeRack = index;
-      await shake.forward(from: 0);
+      shake.forward(from: 0);
+      dirty = true;
     }
-    if (eventWait.board.racks.any((rack) => rack.isComplete(eventWait.board.capacity))) {
+    if (eventWait.board.racks.asMap().keys.any(eventWait.board.isRackComplete)) {
       if (!app.save.reduceMotion) {
-        await open.forward(from: 0);
+        open.forward(from: 0);
       } else {
         open.value = 1;
       }
+      dirty = true;
     }
-    setState(() {});
+    _syncStuckFeedback();
+    if (dirty) setState(() {});
   }
 
   @override
@@ -110,32 +151,115 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
       );
     }
 
-    final dim = paused || attempt.won || attempt.stuck || restartAsk || rewardAsk != null ? 0.45 : (app.coachDim ? 0.28 : 0.0);
+    final dim = paused || attempt.won || restartAsk || rewardAsk != null ? 0.45 : (app.coachDim ? 0.28 : 0.0);
 
     return RainLayer(
       reduceMotion: app.save.reduceMotion,
       dim: dim,
       child: SafeArea(
-        child: Stack(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 380 || constraints.maxHeight < 680;
+            return Stack(
           children: [
             Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                  padding: EdgeInsets.fromLTRB(compact ? 10 : 14, compact ? 4 : 8, compact ? 10 : 14, 0),
                   child: Row(
                     children: [
-                      LaneButton(label: 'Pause', expand: false, onTap: () => setState(() => paused = true)),
+                      LaneOrb(
+                        icon: Icons.pause_rounded,
+                        label: 'Pause',
+                        onTap: () => setState(() => paused = true),
+                      ),
                       Expanded(
                         child: Column(
                           children: [
-                            Text('Level ${attempt.level.id}', style: const TextStyle(color: LanePalette.cream, fontSize: 20)),
-                            Text('Moves ${attempt.moveCount}', style: const TextStyle(color: LanePalette.creamDim)),
+                            Text(
+                              'Level ${attempt.level.id}',
+                              style: TextStyle(
+                                color: const Color(0xFFE8EEF4),
+                                fontSize: compact ? 18 : 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'Moves ${attempt.moveCount}',
+                              style: const TextStyle(color: Color(0xFFB7C2CC), fontSize: 13),
+                            ),
                           ],
                         ),
                       ),
-                      LaneButton(
-                        label: attempt.hintsLeft > 0 ? 'Hint ${attempt.hintsLeft}' : 'Hint',
-                        expand: false,
+                      const SizedBox(width: 54),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([open, shake, stuckShake, stuckNotice]),
+                    builder: (context, _) {
+                      final shakingAll = shakeAll && stuckShake.isAnimating;
+                      return BoardView(
+                        attempt: attempt,
+                        colorMarks: app.save.colorMarks,
+                        reduceMotion: app.save.reduceMotion,
+                        openT: open.value,
+                        shakeRack: shakeRack,
+                        shakeAll: shakingAll,
+                        shakeT: shakingAll
+                            ? sin(stuckShake.value * pi * 8) * 7
+                            : (shake.isAnimating ? sin(shake.value * pi * 6) * 6 : 0),
+                        onRackTap: _tapRack,
+                        onPavementTap: () {
+                          app.tapPavementNow();
+                          setState(() {});
+                        },
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(compact ? 12 : 24, 0, compact ? 12 : 24, compact ? 6 : 10),
+                  child: Text(
+                    attempt.hintBar,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: const Color(0xFFD5DEE6), fontSize: compact ? 13 : 14),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(12, 0, 12, compact ? 8 : 14),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      LanePill(
+                        label: 'Undo',
+                        semanticLabel: 'Undo ${attempt.undosLeft}',
+                        badge: '${attempt.undosLeft}',
+                        onTap: () async {
+                          if (attempt.undosLeft > 0) {
+                            await app.undo();
+                          } else if (attempt.canEarnUndo) {
+                            setState(() => rewardAsk = RewardKind.extraUndo);
+                          } else {
+                            attempt.hintBar = 'No undos left. Restart is free.';
+                          }
+                          setState(() {});
+                          _syncStuckFeedback();
+                        },
+                      ),
+                      LanePill(
+                        label: 'Restart',
+                        semanticLabel: 'Restart',
+                        onTap: () => setState(() => restartAsk = true),
+                      ),
+                      LanePill(
+                        label: 'Hint',
+                        semanticLabel: attempt.hintsLeft > 0 ? 'Hint ${attempt.hintsLeft}' : 'Hint',
+                        badge: '${attempt.hintsLeft}',
+                        accent: true,
                         onTap: () async {
                           if (attempt.hintsLeft > 0) {
                             await app.hint();
@@ -145,74 +269,20 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
                           setState(() {});
                         },
                       ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: BoardView(
-                    attempt: attempt,
-                    colorMarks: app.save.colorMarks,
-                    reduceMotion: app.save.reduceMotion,
-                    openT: open.value,
-                    shakeRack: shakeRack,
-                    shakeT: shake.isAnimating ? (shake.value * 10 - 5) : 0,
-                    onRackTap: _tapRack,
-                    onPavementTap: () async {
-                      await app.tapPavement();
-                      setState(() {});
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text(
-                    attempt.hintBar,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: LanePalette.cream, fontSize: 15),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: LaneButton(
-                          label: 'Undo ${attempt.undosLeft}',
+                      if (!attempt.extraRackUsed)
+                        LanePill(
+                          label: 'Extra tube',
+                          semanticLabel: 'Extra tube',
                           onTap: () async {
-                            if (attempt.undosLeft > 0) {
-                              await app.undo();
-                            } else if (attempt.canEarnUndo) {
-                              setState(() => rewardAsk = RewardKind.extraUndo);
+                            if (app.save.adsRemoved) {
+                              await app.watchFor(RewardKind.extraRack);
                             } else {
-                              attempt.hintBar = 'No undos left. Restart is free.';
+                              setState(() => rewardAsk = RewardKind.extraRack);
                             }
                             setState(() {});
+                            _syncStuckFeedback();
                           },
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: LaneButton(
-                          label: 'Restart',
-                          onTap: () => setState(() => restartAsk = true),
-                        ),
-                      ),
-                      if (!attempt.extraRackUsed) ...[
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: LaneButton(
-                            label: 'Extra rack',
-                            onTap: () async {
-                              if (app.save.adsRemoved) {
-                                await app.watchFor(RewardKind.extraRack);
-                              } else {
-                                setState(() => rewardAsk = RewardKind.extraRack);
-                              }
-                              setState(() {});
-                            },
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -227,9 +297,36 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
               ),
             if (restartAsk) _restartSheet(),
             if (attempt.won) _winSheet(attempt),
-            if (attempt.stuck && !attempt.won) _stuckSheet(attempt),
+            if ((attempt.stuck && !attempt.won) || stuckNotice.value > 0)
+              IgnorePointer(
+                child: Center(
+                  child: FadeTransition(
+                    opacity: stuckNotice,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 28),
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xE012181E),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: const Color(0x33E8EEF4)),
+                      ),
+                      child: const Text(
+                        'No moves left',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFFE8EEF4),
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (rewardAsk != null) _rewardSheet(rewardAsk!),
           ],
+            );
+          },
         ),
       ),
     );
@@ -276,6 +373,7 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
             onTap: () async {
               await app.restartLevel();
               setState(() => restartAsk = false);
+              _syncStuckFeedback();
             },
           ),
           const SizedBox(height: 8),
@@ -296,7 +394,7 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
           const SizedBox(height: 6),
           Text('${attempt.moveCount} moves', style: const TextStyle(color: LanePalette.creamDim, fontSize: 16)),
           if (underPar)
-            const Text('Under the lane’s count.', style: TextStyle(color: LanePalette.gold)),
+            const Text('Under par.', style: TextStyle(color: LanePalette.gold)),
           if (best != null && best < attempt.moveCount)
             Text('Best $best', style: const TextStyle(color: LanePalette.gold)),
           const SizedBox(height: 12),
@@ -322,68 +420,9 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
     );
   }
 
-  Widget _stuckSheet(dynamic attempt) {
-    return LaneSheet(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('No moves left.', style: TextStyle(color: LanePalette.cream, fontSize: 22)),
-          const SizedBox(height: 6),
-          Text(
-            attempt.undosLeft > 0
-                ? 'Undo a step, or set the stands out again.'
-                : 'Restart to sort again.',
-            style: const TextStyle(color: LanePalette.creamDim),
-          ),
-          const SizedBox(height: 12),
-          if (attempt.moveCount > 0 && attempt.undosLeft > 0)
-            LaneButton(
-              label: 'Undo',
-              onTap: () async {
-                await app.undo();
-                setState(() {});
-              },
-            ),
-          if (attempt.moveCount > 0 && attempt.undosLeft <= 0 && attempt.canEarnUndo) ...[
-            const SizedBox(height: 8),
-            LaneButton(
-              label: 'Undo — watch',
-              onTap: () => setState(() => rewardAsk = RewardKind.extraUndo),
-            ),
-          ],
-          if (!attempt.extraRackUsed) ...[
-            const SizedBox(height: 8),
-            LaneButton(
-              label: 'Add an empty rack',
-              onTap: () async {
-                if (app.save.adsRemoved) {
-                  await app.watchFor(RewardKind.extraRack);
-                } else {
-                  setState(() => rewardAsk = RewardKind.extraRack);
-                }
-                setState(() {});
-              },
-            ),
-          ],
-          const SizedBox(height: 8),
-          LaneButton(
-            label: 'Restart',
-            primary: true,
-            onTap: () async {
-              await app.restartLevel();
-              setState(() {});
-            },
-          ),
-          const SizedBox(height: 8),
-          LaneButton(label: 'Map', onTap: () => app.discardStuckAndLeave(toMap: true)),
-        ],
-      ),
-    );
-  }
-
   Widget _rewardSheet(RewardKind kind) {
     final title = switch (kind) {
-      RewardKind.extraRack => 'Add an empty rack',
+      RewardKind.extraRack => 'Add an empty tube',
       RewardKind.extraUndo => 'One more undo',
       RewardKind.extraHint => 'One more hint',
     };
@@ -413,6 +452,7 @@ class _GameplayScreenState extends State<GameplayScreen> with TickerProviderStat
                 await app.hint();
               }
               setState(() {});
+              _syncStuckFeedback();
             },
           ),
           const SizedBox(height: 8),

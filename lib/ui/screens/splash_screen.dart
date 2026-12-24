@@ -27,7 +27,7 @@ class _SplashScreenState extends State<SplashScreen> {
     final started = DateTime.now();
     await widget.app.boot();
     final elapsed = DateTime.now().difference(started);
-    const minHold = Duration(milliseconds: 1200);
+    const minHold = Duration(milliseconds: 350);
     if (elapsed < minHold) {
       await Future<void>.delayed(minHold - elapsed);
     }
@@ -51,7 +51,7 @@ class _SplashScreenState extends State<SplashScreen> {
             children: [
               const Spacer(),
               const Text(
-                'Umbrella Sort',
+                'Color Sort',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: LanePalette.cream,

@@ -13,7 +13,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       if (find.text('Play').evaluate().isNotEmpty) break;
     }
-    expect(find.text('Umbrella Sort'), findsWidgets);
+    expect(find.text('Color Sort'), findsWidgets);
     expect(find.text('Play'), findsOneWidget);
     expect(find.text('Level map'), findsOneWidget);
   });

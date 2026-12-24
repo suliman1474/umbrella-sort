@@ -13,12 +13,15 @@ class LaneSheet extends StatelessWidget {
       alignment: Alignment.bottomCenter,
       child: Container(
         width: double.infinity,
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
         decoration: BoxDecoration(
           color: LanePalette.sheet,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: LanePalette.gold.withValues(alpha: 0.45)),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0x33E8EEF4)),
+          boxShadow: const [
+            BoxShadow(color: Color(0x88000000), blurRadius: 24, offset: Offset(0, 10)),
+          ],
         ),
         child: child,
       ),

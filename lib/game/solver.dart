@@ -32,8 +32,7 @@ SolveResult solveBoard(Board start, {int maxVisited = 250000}) {
     }
     for (final move in node.board.legalMoves()) {
       final next = node.board.copy();
-      final piece = next.lift(move.from);
-      next.drop(move.to, piece);
+      next.pour(move.from, move.to);
       final key = next.stateKey();
       if (!seen.add(key)) continue;
       final path = [...node.path, move];
@@ -56,8 +55,7 @@ bool solutionWins(LevelDef level) {
   for (final move in level.solution) {
     if (!board.canLift(move.from)) return false;
     if (!board.checkDrop(move.from, move.to).legal) return false;
-    final piece = board.lift(move.from);
-    board.drop(move.to, piece);
+    board.pour(move.from, move.to);
   }
   return board.isWon();
 }

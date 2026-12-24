@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
 
 import '../ads/ads_backend.dart';
 import '../ads/ads_controller.dart';
@@ -49,14 +52,14 @@ class AppController extends ChangeNotifier {
   Future<void> boot() async {
     packReady = chapter1Levels.length == shippedLevelCount;
     if (!packReady) {
-      splashError = 'The stands are not ready.';
+      splashError = 'The tubes are not ready.';
       notifyListeners();
       return;
     }
     final result = await store.load();
     loadStatus = result.status;
     if (result.status == SaveLoadStatus.unreadable) {
-      splashError = 'The lane could not read its last visit.';
+      splashError = 'The last visit could not be read.';
       notifyListeners();
       return;
     }
@@ -77,7 +80,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _afterLoad() async {
-    await audio.apply(music: save.musicOn, effects: save.effectsOn);
+    save.musicOn = false;
+    await audio.apply(music: false, effects: save.effectsOn);
     await ads.initialize(adsRemoved: save.adsRemoved);
     save.firstLaunchCompleted = true;
     await persist();
@@ -112,8 +116,13 @@ class AppController extends ChangeNotifier {
   Future<void> persist() async {
     save.attemptJson = attempt?.toJson();
     final ok = await store.write(save);
-    save.lastSaveFailed = !ok;
-    notifyListeners();
+    final failed = !ok;
+    if (save.lastSaveFailed != failed) {
+      save.lastSaveFailed = failed;
+      notifyListeners();
+    } else {
+      save.lastSaveFailed = failed;
+    }
   }
 
   void go(AppScreen next) {
@@ -135,7 +144,7 @@ class AppController extends ChangeNotifier {
 
   String get homeStatus {
     if (attempt != null) return 'Level ${attempt!.level.id}';
-    if (!save.anyWin) return 'The racks are waiting.';
+    if (!save.anyWin) return 'The tubes are waiting.';
     if (save.highestUnlocked >= shippedLevelCount &&
         save.isWon(shippedLevelCount) &&
         save.attemptJson == null) {
@@ -226,60 +235,68 @@ class AppController extends ChangeNotifier {
     if (current == null) return;
     switch (event) {
       case 'lift':
-        await audio.play('lift');
+        unawaited(audio.play('lift'));
         _haptic(HapticFeedback.lightImpact);
         if (current.level.id == 1 && current.moveCount == 0) {
-          coachLine = 'Set it on the same color, or on an empty rack.';
+          coachLine = 'Pour onto the same color, or into an empty tube.';
           coachDim = false;
         }
         if (current.board.revealedIds.isNotEmpty &&
             !save.coachesShown.contains('sleeve') &&
             current.level.id >= 8) {
           save.coachesShown.add('sleeve');
-          current.hintBar = 'The paper hid its color.';
+          current.hintBar = 'The wrap hid its color.';
         }
       case 'drop':
-        await audio.play('drop');
+        unawaited(audio.play('drop'));
         _haptic(HapticFeedback.mediumImpact);
       case 'complete':
-        await audio.play('open');
+        unawaited(audio.play('open'));
         _haptic(HapticFeedback.heavyImpact);
       case 'illegal':
-        await audio.play('illegal');
+        unawaited(audio.play('illegal'));
         _haptic(HapticFeedback.mediumImpact);
       case 'cancel':
-        await audio.play('cancel');
+        unawaited(audio.play('cancel'));
       case 'undo':
-        await audio.play('undo');
+        unawaited(audio.play('undo'));
       case 'win':
-        await audio.play('open');
+        unawaited(audio.play('open'));
         save.recordWin(current.level.id, current.moveCount);
         save.attemptJson = null;
       case 'stuck':
         break;
     }
+    notifyListeners();
     if (event != 'win') {
-      await persist();
+      unawaited(persist());
     } else {
       attempt = current;
       save.attemptJson = null;
-      await store.write(save);
+      unawaited(store.write(save));
     }
-    notifyListeners();
   }
 
-  Future<void> tapRack(int index) async {
+  void tapRackNow(int index) {
     final current = attempt;
     if (current == null || current.won || current.stuck) return;
     final event = current.tapRack(index);
-    await handlePlayEvent(event);
+    unawaited(handlePlayEvent(event));
   }
 
-  Future<void> tapPavement() async {
+  void tapPavementNow() {
     final current = attempt;
     if (current == null) return;
     final event = current.tapPavement();
-    await handlePlayEvent(event);
+    unawaited(handlePlayEvent(event));
+  }
+
+  Future<void> tapRack(int index) async {
+    tapRackNow(index);
+  }
+
+  Future<void> tapPavement() async {
+    tapPavementNow();
   }
 
   Future<void> undo() async {
@@ -381,7 +398,8 @@ class AppController extends ChangeNotifier {
 
   Future<void> setFlag(void Function(PlayerSave save) update) async {
     update(save);
-    await audio.apply(music: save.musicOn, effects: save.effectsOn);
+    save.musicOn = false;
+    await audio.apply(music: false, effects: save.effectsOn);
     await persist();
   }
 
@@ -421,11 +439,11 @@ class AppController extends ChangeNotifier {
     final current = attempt;
     if (current == null) return;
     if (current.level.id == 1 && !save.coachesShown.contains('lift')) {
-      coachLine = 'Lift the top umbrella.';
+      coachLine = 'Tap a tube, then tap the destination.';
       coachDim = true;
       save.coachesShown.add('lift');
     } else if (current.level.id == 4 && !save.coachesShown.contains('full')) {
-      coachLine = 'A stand is finished when it is full of one color.';
+      coachLine = 'A tube is finished when it is full of one color.';
       save.coachesShown.add('full');
     } else if (current.level.id == 8 && !save.coachesShown.contains('sleeve-intro')) {
       save.coachesShown.add('sleeve-intro');

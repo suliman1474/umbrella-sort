@@ -22,18 +22,17 @@ class HomeScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  LaneButton(
+                  LaneOrb(
+                    icon: Icons.settings_rounded,
                     label: 'Settings',
-                    expand: false,
                     onTap: () => app.openSettings(from: AppScreen.home),
                   ),
                   const Spacer(),
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      LaneButton(
+                      LaneOrb(
+                        icon: Icons.storefront_rounded,
                         label: 'Shop',
-                        expand: false,
                         onTap: () => app.openShop(from: AppScreen.home),
                       ),
                       if (app.save.adsRemoved)
@@ -47,12 +46,11 @@ class HomeScreen extends StatelessWidget {
               ),
               const Spacer(),
               const Text(
-                'Umbrella Sort',
+                'Color Sort',
                 style: TextStyle(
-                  color: LanePalette.cream,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w600,
-                  shadows: [Shadow(color: Colors.black87, blurRadius: 10)],
+                  color: Color(0xFFE8EEF4),
+                  fontSize: 40,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 8),
@@ -103,7 +101,7 @@ class LeaveAppSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('Leave Umbrella Sort?', style: TextStyle(color: LanePalette.cream, fontSize: 20)),
+          const Text('Leave Color Sort?', style: TextStyle(color: LanePalette.cream, fontSize: 20)),
           const SizedBox(height: 14),
           LaneButton(label: 'Yes', primary: true, onTap: onYes),
           const SizedBox(height: 8),
